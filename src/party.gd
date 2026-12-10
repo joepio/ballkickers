@@ -11,17 +11,25 @@ var session: String:
 	get: return GameNight.session
 var profiles: Dictionary = {}
 var frames: Dictionary = {}
+## The people of this round, by player id in seat order. Someone who leaves
+## mid-match keeps their place in this list (an empty seat), so everyone
+## else keeps steering their own athletes.
+var round_ids: Array = []
 
 func _ready() -> void:
 	GameNight.declare_settings(preload("res://src/settings.gd").SPECS)
 	GameNight.prepared.connect(func(id: String, seats: Array, players: Array) -> void:
 		update_profiles(players)
 		frames.clear()
+		round_ids.clear()
+		for seat in live_humans(): round_ids.append(seat_id(seat))
 		command.emit({"type": "prepare", "session": id, "seats": seats, "players": players}))
 	GameNight.started.connect(func(id: String) -> void: command.emit({"type": "start", "session": id}))
 	GameNight.paused.connect(func(id: String) -> void: command.emit({"type": "pause", "session": id}))
 	GameNight.resumed.connect(func(id: String) -> void: command.emit({"type": "resume", "session": id}))
-	GameNight.disposed.connect(func(id: String) -> void: command.emit({"type": "dispose", "session": id}))
+	GameNight.disposed.connect(func(id: String) -> void:
+		round_ids.clear()
+		command.emit({"type": "dispose", "session": id}))
 	GameNight.roster_changed.connect(func(_seats: Array, players: Array, _presence: Array) -> void:
 		update_profiles(players)
 		command.emit({"type": "party_updated"}))
@@ -43,11 +51,34 @@ func handle(message: Dictionary) -> void:
 func update_profiles(players: Array) -> void:
 	for p in players: profiles[str(p.get("id", ""))] = p
 
-func human_seats() -> Array:
+func seat_id(seat: Dictionary) -> String:
+	return str(seat.get("occupant", {}).get("player_id", ""))
+
+func live_humans() -> Array:
 	var result: Array = []
 	for seat in GameNight.party.get("seats", []):
 		if seat.get("occupant", {}).get("kind", "") == "local": result.append(seat)
 	return result.slice(0, 6)
+
+## The round's people in order; {} for someone who left mid-match.
+func human_seats() -> Array:
+	var live := live_humans()
+	if round_ids.is_empty(): return live
+	var result: Array = []
+	for id in round_ids:
+		var found: Dictionary = {}
+		for seat in live:
+			if seat_id(seat) == id: found = seat
+		result.append(found)
+	return result
+
+## Places in human_seats() whose person left the party this round.
+func gone() -> Array:
+	var result: Array = []
+	var seats := human_seats()
+	for h in seats.size():
+		if seats[h].is_empty(): result.append(h)
+	return result
 
 func read_seat(index: int) -> Dictionary:
 	var humans := human_seats()

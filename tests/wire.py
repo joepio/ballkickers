@@ -8,6 +8,7 @@ replacement for hardware/controller certification.
 """
 from pathlib import Path
 import sys
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "addons" / "gamenight"))
@@ -36,6 +37,12 @@ try:
     assert host.expect("participation")["instant_join"] is False
     assert host.expect("ready")["session"] == "wire-a"
     host.start()
+    # The second person leaves mid-match (kicked in the lobby): their seat is
+    # empty from now on and the match goes on, the AI playing their side.
+    left = [seats[0], {"index": 1, "occupant": {"kind": "empty"}}, *seats[2:]]
+    host.send({"type": "party_updated", "session": "wire-a", "seats": left, "players": [players[0], *players[2:]], "presence": []})
+    host.frames({"controller": "test-device-9", "axes": [16000, 0, 0, 0, 0, 0], "buttons": 0})
+    time.sleep(0.5)
     host.frames({"controller": "test-device-9", "axes": [0, 0, 0, 0, 0, 0], "buttons": 64})
     host.expect("request_overlay")
     host.pause()
@@ -49,7 +56,7 @@ try:
     output = host.output()
     assert code == 0, output
     assert "SCRIPT ERROR" not in output and "ERROR:" not in output, output
-    print("PASS: authenticated WebSocket, settings, prepare/ready, start, Back overlay, pause/resume, dispose, reprepare, clean daemon-disconnect exit")
+    print("PASS: authenticated WebSocket, settings, prepare/ready, start, a player leaving mid-match, Back overlay, pause/resume, dispose, reprepare, clean daemon-disconnect exit")
 except Exception:
     print(host.output())
     raise

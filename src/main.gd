@@ -1158,7 +1158,9 @@ func on_party_command(message: Dictionary) -> void:
 			paused = true
 			for player in sound_players: player.stop()
 			clear_effects()
-		"party_updated": apply_profiles()
+		"party_updated":
+			retire_leavers()
+			apply_profiles()
 		"setting_changed":
 			var key: String = str(message.get("key", ""))
 			if not settings.change(key, message.get("value")): return
@@ -1169,6 +1171,17 @@ func on_party_command(message: Dictionary) -> void:
 func dye_hair(athlete: Node3D, color: Color) -> void:
 	for part in athlete.get_node("Body/Hair").get_children():
 		if part is MeshInstance3D and part.get_meta("dye", true): part.material_override = stadium.material(color)
+
+## Someone left the party mid-match (kicked in the lobby, phone gone): the
+## AI plays their athletes and the match goes on. Never a reload.
+func retire_leavers() -> void:
+	if not party.managed: return
+	var gone: Array = party.gone()
+	if gone.is_empty(): return
+	for p in sim.players:
+		if p.human < 0: continue
+		var person: int = p.human / 2 if sim.dual_control else p.human
+		if gone.has(person): p.human = -1
 
 func apply_profiles() -> void:
 	stadium.crowd.set_players([])
