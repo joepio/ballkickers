@@ -15,6 +15,8 @@ var power_charge := 1.0
 var super_shots := true
 var replays := true
 var team_size := 1
+## 4v4: two people a team who each steer two units, on the large pitch.
+var paired := false
 ## Three-way mode: three teams on a six-sided arena (a triangle with its
 ## corners cut off), one goal in the middle of each long side. Every team is
 ## one controller steering two players, one per stick.
@@ -66,16 +68,17 @@ static func pitch_scale(team_count: int, three: bool = false) -> float:
 	if three: return TRI_FACTOR
 	return sqrt(3.0) if team_count >= 3 else 1.0
 
-func setup(humans: int = 1, coop: bool = false, seed_value: int = 42, seconds: float = 120, dual: bool = false, controllers_per_team: int = 1, three: bool = false) -> void:
+func setup(humans: int = 1, coop: bool = false, seed_value: int = 42, seconds: float = 120, dual: bool = false, controllers_per_team: int = 1, three: bool = false, pairs: bool = false) -> void:
 	three_way = three
-	team_size = 1 if three else clampi(controllers_per_team, 1, 3)
+	paired = pairs and not three
+	team_size = 1 if three else (2 if paired else clampi(controllers_per_team, 1, 3))
 	teams = 3 if three else 2
-	arena_factor = pitch_scale(team_size, three)
+	arena_factor = pitch_scale(3 if paired else team_size, three)
 	half_x = HALF_X * arena_factor
 	half_z = HALF_Z * arena_factor
 	build_arena()
 	rng.seed = seed_value
-	dual_control = (dual and team_size == 1) or three
+	dual_control = (dual and team_size == 1) or three or paired
 	arcade_control = dual or team_size > 1 or three
 	players.clear()
 	keepers.clear()
@@ -94,7 +97,7 @@ func setup(humans: int = 1, coop: bool = false, seed_value: int = 42, seconds: f
 	stats = {"shots": 0, "passes": 0, "tackles": 0, "goals": 0, "supers": 0}
 	stats["saves"] = 0
 	chaos.setup(seed_value)
-	for i in (6 if three_way else (4 if team_size == 1 else team_size * 2)):
+	for i in (6 if three_way else (4 if team_size == 1 else team_size * (4 if paired else 2))):
 		var team: int = i % teams
 		var role: int = i / teams
 		var human := -1
@@ -195,8 +198,10 @@ func kickoff(team: int) -> void:
 		var spawn_role: int = 1 - (p.role % 2) if dual_control and p.team == 0 else p.role % 2
 		if not three_way:
 			p.pos = Vector2(-direction * (5.5 if spawn_role == 0 else 12.0), 0 if spawn_role == 0 else 4.5)
-			p.pos.x *= pitch_scale(team_size)
-			if team_size > 1: p.pos.y = (float(p.role) - (team_size - 1) * .5) * (half_z * 1.35 / team_size)
+			p.pos.x *= arena_factor
+			# 4v4: each person's two units side by side, one pair on either wing.
+			if paired: p.pos.y += (p.role / 2 - .5) * half_z * .9 - 2.25
+			elif team_size > 1: p.pos.y = (float(p.role) - (team_size - 1) * .5) * (half_z * 1.35 / team_size)
 			p.face = Vector2(direction, 0)
 		p.vel = Vector2.ZERO
 		p.stun = 0.0

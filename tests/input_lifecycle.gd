@@ -57,8 +57,20 @@ func run() -> void:
 		game.party.handle({"type": "controller_frame", "controllers": [{"controller": "opaque:B", "axes": [0,0], "buttons": 0}]})
 	check(not game.paused and game.three_way and game.sim.players.size() == 6 and game.sim.dual_control, "time-out menu starts a three-way match of two players per controller")
 	check(game.sim.players.filter(func(p): return p.human >= 0).map(func(p): return p.human) == [0, 2, 1, 3] and game.settings.values.matchup == "3-way", "both people steer two players and the choice is stored as a setting")
+	# From 3-way one further is 4v4: two units per person, also with empty places.
+	for bits in [0, 128, 2048, 2048, 8192, 1024, 1]:
+		game.party.handle({"type": "controller_frame", "controllers": [{"controller": "opaque:B", "axes": [0,0], "buttons": bits}]})
+		game.party.handle({"type": "controller_frame", "controllers": [{"controller": "opaque:B", "axes": [0,0], "buttons": 0}]})
+	check(not game.paused and game.paired and not game.three_way and game.sim.players.size() == 8 and game.sim.dual_control and game.settings.values.matchup == "4v4", "time-out menu starts 4v4 with two units per person")
+	game.party.handle({"type": "controller_frame", "controllers": [{"controller": "opaque:B", "axes": [0,0,32767,0,0,0], "buttons": 0}]})
+	game.previous.clear()
+	game.sim.phase = "play"
+	game._physics_process(.016)
+	check(game.sim.players.any(func(p): return p.human == 1 and p.vel.x > 0) and game.sim.players.all(func(p): return p.human != 0 or p.vel.x == 0), "the right stick moves the second unit in 4v4")
 	game.managed_matchup = "Auto"
 	game.settings.change("matchup", "Auto")
+	game.configure_managed_matchup()
+	check(not game.paired, "Auto leaves 4v4")
 	game.three_way = false
 	game.start_match()
 	game.party.handle({"type": "pause", "session": "test"})

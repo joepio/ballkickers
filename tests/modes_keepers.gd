@@ -43,6 +43,25 @@ func _initialize() -> void:
 		s.ball_velocity = Vector3(50, 0, 0)
 		s.move_ball(.02)
 		check(s.score[0] == 1, "goal line follows enlarged pitch")
+	# 4v4: four people, two units each, two people a team.
+	for people in [4, 3]:
+		s.setup(people, false, 42, 120, true, 2, false, true)
+		check(s.players.size() == 8 and s.dual_control, "4v4 has eight units, two per controller")
+		check(is_equal_approx(s.arena_factor, sqrt(3.0)), "4v4 plays on the large pitch")
+		check(s.players.filter(func(p): return p.human >= 0).size() == people * 2, "%d people steer %d units, bots take the rest" % [people, people * 2])
+		for kickoff_team in [-1, 0, 1]:
+			s.kickoff(kickoff_team)
+			for controller in people:
+				var pair: Array = s.players.filter(func(p): return p.human >= 0 and p.human / 2 == controller)
+				check(pair.size() == 2 and pair[0].team == controller % 2 and pair[1].team == controller % 2, "seat %d steers two units of its own team" % controller)
+				check(pair[0].pos.x < pair[1].pos.x, "seat %d has its left stick's unit on the left" % controller)
+			for a in s.players.size():
+				check(absf(s.players[a].pos.x) < s.half_x - 1 and absf(s.players[a].pos.y) < s.half_z - 1, "unit %d starts inside the pitch" % a)
+				for b in a: check(s.players[a].pos.distance_to(s.players[b].pos) > 1.5, "units %d and %d do not start in each other" % [a, b])
+	for i in 60 * 40: s.step(1.0 / 60)
+	check(s.players.all(func(p): return is_finite(p.pos.x) and absf(p.pos.x) < s.half_x + 2), "4v4 runs")
+	s.setup(4, false, 42, 120, true, 2)
+	check(s.players.size() == 4 and not s.dual_control and not s.paired, "2v2 stays one unit per person")
 	var saves := []
 	for speed in [20.0, 38.0, 55.0]:
 		var saved := 0

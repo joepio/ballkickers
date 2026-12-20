@@ -36,12 +36,15 @@ var menu_selection := 0
 ## picked here and takes effect with New match.
 var pause_selection := 0
 var pause_matchup := "Auto"
-const MATCHUPS = ["Auto", "1v1", "2v2", "3v3", "3-way"]
+const MATCHUPS = ["Auto", "1v1", "2v2", "3v3", "3-way", "4v4"]
+const LOCAL_MATCHUPS = ["Solo", "1v1", "2v2", "3v3", "3-way", "4v4"]
 var paused := false
 var humans := 2
 var team_size := 1
 ## Three players, three teams, three goals on a six-sided arena.
 var three_way := false
+## 4v4: four people, two units each.
+var paired := false
 var team_override := false
 var managed_matchup := "Auto"
 var coop := false
@@ -91,6 +94,11 @@ func _ready() -> void:
 		elif arg.begins_with("--teams="):
 			team_size = clampi(int(arg.trim_prefix("--teams=")), 1, 3)
 			humans = team_size * 2
+			team_override = true
+		elif arg == "--pairs":
+			paired = true
+			team_size = 2
+			humans = 4
 			team_override = true
 		elif arg == "--three":
 			three_way = true
@@ -143,11 +151,11 @@ func _ready() -> void:
 	add_child(crowd_audio)
 	sound_players = audio.players
 	sim.chaos.level = chaos_level
-	sim.setup(0, false, 725, 120, dual_stick, team_size, three_way)
+	sim.setup(0, false, 725, 120, dual_stick, team_size, three_way, paired)
 	sync_arena()
 	if demo:
 		menu = false
-		sim.setup(0, false, 725, 120, dual_stick, team_size, three_way)
+		sim.setup(0, false, 725, 120, dual_stick, team_size, three_way, paired)
 		sim.chaos.forced = chaos_force
 		sim.power = [100.0, 100.0]
 		aim_camera(Vector3(0, 0, CAMERA_AIM_Z), 1.0)
@@ -156,7 +164,7 @@ func _ready() -> void:
 		paused = true
 
 func sync_arena() -> void:
-	stadium.resize_pitch(team_size, three_way)
+	stadium.resize_pitch(3 if paired else team_size, three_way)
 	for i in athletes.size():
 		athletes[i].visible = i < sim.players.size()
 		if i < sim.players.size():
@@ -170,10 +178,12 @@ func sync_arena() -> void:
 func configure_managed_matchup() -> void:
 	if managed_matchup != "Auto":
 		three_way = managed_matchup == "3-way"
-		team_size = 1 if three_way else int(managed_matchup.left(1))
+		paired = managed_matchup == "4v4"
+		team_size = 1 if three_way else (2 if paired else int(managed_matchup.left(1)))
 	elif not team_override:
 		var count: int = party.human_seats().size()
 		three_way = count == 3
+		paired = false
 		team_size = 1 if count <= 3 else (2 if count <= 4 else 3)
 
 func reset_replay() -> void:
@@ -196,8 +206,9 @@ func start_match() -> void:
 	if dual_stick: humans = mini(humans, team_size * 2)
 	if coop: humans = mini(humans, team_size * 2)
 	if three_way: humans = mini(humans, 3)
+	if paired: humans = mini(humans, 4)
 	if not party.managed: sim.chaos.level = chaos_level
-	sim.setup(0 if demo else humans, coop, int(Time.get_ticks_usec()) % 1000000, match_seconds, dual_stick, team_size, three_way)
+	sim.setup(0 if demo else humans, coop, int(Time.get_ticks_usec()) % 1000000, match_seconds, dual_stick, team_size, three_way, paired)
 	sync_arena()
 	apply_profiles()
 	menu = false
@@ -225,9 +236,9 @@ func _physics_process(dt: float) -> void:
 	var controls: Dictionary = {}
 	if not menu and not demo:
 		for h in humans:
-			if team_size > 1 and not three_way:
+			if team_size > 1 and not three_way and not paired:
 				controls[h] = read_single_control(h)
-			elif dual_stick or three_way:
+			elif dual_stick or three_way or paired:
 				for half in 2: controls[h * 2 + half] = read_dual_control(h, half)
 			else:
 				controls[h] = read_control(h)
@@ -242,7 +253,7 @@ func _physics_process(dt: float) -> void:
 		for event in sim.events: handle_event(event)
 	if sim.phase == "result":
 		result_time += dt
-		if menu: sim.setup(0, false, randi(), 120, dual_stick, team_size, three_way)
+		if menu: sim.setup(0, false, randi(), 120, dual_stick, team_size, three_way, paired)
 		elif party.managed and result_time > 9: start_match()
 	# Roll the replay once the celebration has had its moment.
 	if replay_pending and sim.phase == "goal" and sim.phase_time < 1.0:
@@ -1003,16 +1014,16 @@ func _input(event: InputEvent) -> void:
 func adjust_menu(delta: int) -> void:
 	match menu_selection:
 		1:
-			# Solo, 1v1, 2v2, 3v3, then three-way.
-			set_matchup_choice(posmod(local_matchup_choice() + delta, 5))
-			sim.setup(0, false, 725, 120, dual_stick, team_size, three_way)
+			# Solo, 1v1, 2v2, 3v3, three-way, then 4v4.
+			set_matchup_choice(posmod(local_matchup_choice() + delta, LOCAL_MATCHUPS.size()))
+			sim.setup(0, false, 725, 120, dual_stick, team_size, three_way, paired)
 			sync_arena()
 		2:
 			if team_size > 1 or three_way: return
 			dual_stick = not dual_stick
 			coop = false
 			if dual_stick: humans = mini(humans, team_size * 2)
-			sim.setup(0, false, 725, 120, dual_stick, team_size, three_way)
+			sim.setup(0, false, 725, 120, dual_stick, team_size, three_way, paired)
 		3: match_seconds = clampi(match_seconds + delta * 60, 60, 300)
 		4:
 			sound_enabled = not sound_enabled
@@ -1021,13 +1032,14 @@ func adjust_menu(delta: int) -> void:
 			chaos_level = posmod(chaos_level + delta, 3)
 			sim.chaos.level = chaos_level
 
-## Standalone matchups: 0 solo, 1-3 for 1v1-3v3, 4 three-way.
+## Standalone matchups: 0 solo, 1-3 for 1v1-3v3, 4 three-way, 5 for 4v4.
 func local_matchup_choice() -> int:
-	return 0 if humans == 1 else (4 if three_way else team_size)
+	return 0 if humans == 1 else (4 if three_way else (5 if paired else team_size))
 
 func set_matchup_choice(choice: int) -> void:
 	three_way = choice == 4
-	team_size = 1 if three_way else maxi(1, choice)
+	paired = choice == 5
+	team_size = 1 if three_way else (2 if paired else maxi(1, choice))
 	humans = 1 if choice == 0 else (3 if three_way else team_size * 2)
 
 func set_paused(value: bool) -> void:
@@ -1038,7 +1050,7 @@ func set_paused(value: bool) -> void:
 		pause_matchup = current_matchup()
 
 func current_matchup() -> String:
-	return managed_matchup if party.managed else ["Solo", "1v1", "2v2", "3v3", "3-way"][local_matchup_choice()]
+	return managed_matchup if party.managed else LOCAL_MATCHUPS[local_matchup_choice()]
 
 func pause_rows() -> Array:
 	var rows := ["RESUME", "NEW MATCH", "MATCHUP     %s" % pause_matchup.to_upper(), "MATCH       %d MIN" % (match_seconds / 60), "CHAOS       %s" % ["OFF", "SOME", "LOTS"][sim.chaos.level]]
@@ -1052,7 +1064,7 @@ func store_setting(key: String, value: Variant) -> void:
 func adjust_pause(delta: int) -> void:
 	match pause_selection:
 		2:
-			var options: Array = MATCHUPS if party.managed else ["Solo", "1v1", "2v2", "3v3", "3-way"]
+			var options: Array = MATCHUPS if party.managed else LOCAL_MATCHUPS
 			pause_matchup = options[posmod(options.find(pause_matchup) + delta, options.size())]
 		3:
 			match_seconds = clampi(match_seconds + delta * 60, 60, 300)
@@ -1069,14 +1081,14 @@ func activate_pause() -> void:
 			if party.managed:
 				managed_matchup = pause_matchup
 				store_setting("matchup", pause_matchup)
-			else: set_matchup_choice(["Solo", "1v1", "2v2", "3v3", "3-way"].find(pause_matchup))
+			else: set_matchup_choice(LOCAL_MATCHUPS.find(pause_matchup))
 			set_paused(false)
 			start_match()
 		5:
 			reset_replay()
 			set_paused(false)
 			menu = true
-			sim.setup(0, false, randi(), 120, dual_stick, team_size, three_way)
+			sim.setup(0, false, randi(), 120, dual_stick, team_size, three_way, paired)
 			sync_arena()
 		_: adjust_pause(1)
 
@@ -1094,10 +1106,10 @@ func on_party_command(message: Dictionary) -> void:
 			menu = false
 			paused = true
 			configure_managed_matchup()
-			humans = mini(party.human_seats().size(), 3 if three_way else (team_size * 2 if dual_stick else team_size * 4))
+			humans = mini(party.human_seats().size(), 3 if three_way else (team_size * 2 if dual_stick or paired else team_size * 4))
 			coop = false
 			managed_buttons.clear()
-			sim.setup(humans, false, 725, match_seconds, dual_stick, team_size, three_way)
+			sim.setup(humans, false, 725, match_seconds, dual_stick, team_size, three_way, paired)
 			sync_arena()
 			apply_profiles()
 			GameNight.notify_participation(party.session, false)

@@ -236,10 +236,10 @@ func _draw() -> void:
 func draw_hints(alpha: float) -> void:
 	fade = alpha
 	panel(Rect2(440, 846, 720, 36), Color(.06, .12, .17, .55), 18)
-	if game.team_size > 1 and not game.three_way:
+	if game.team_size > 1 and not game.three_way and not game.paired:
 		text("L STICK  MOVE / AIM", Vector2(467, 867), 16, CREAM, true)
 		text("LB / RB  SHOOT / TACKLE", Vector2(808, 867), 16, CREAM, true)
-	elif game.dual_stick or game.three_way:
+	elif game.dual_stick or game.three_way or game.paired:
 		text("L STICK + LB", Vector2(467, 867), 16, CREAM, true)
 		text("MOVE · SHOOT / TACKLE", Vector2(632, 867), 14)
 		text("R STICK + RB", Vector2(975, 867), 16, GOLD, true)
@@ -261,8 +261,8 @@ func draw_menu(visible_area: Rect2) -> void:
 	text("PARTY FOOTBALL", Vector2(64, 82), 19, GOLD, true)
 	draw_game_logo(Rect2(55, 140, 505, 190))
 	text("More friends. Bigger trouble.", Vector2(66, 375), 25, CREAM)
-	var matchup: String = "MATCHUP     %s" % ("3-WAY" if game.three_way else ("%dv%d" % [game.team_size, game.team_size] if game.humans > 1 else "SOLO vs AI")) if game.dual_stick or game.three_way else "PLAYERS     %d" % game.humans
-	var options: Array = ["KICK OFF", matchup, "CONTROLS    %s" % ("DUAL" if game.three_way else ("SINGLE" if game.team_size > 1 else ("DUAL" if game.dual_stick else "CLASSIC"))), "MATCH       %d MIN" % (game.match_seconds / 60), "SOUND       %s" % ("ON" if game.sound_enabled else "OFF"), "CHAOS       %s" % ["OFF", "SOME", "LOTS"][game.chaos_level]]
+	var matchup: String = "MATCHUP     %s" % ("3-WAY" if game.three_way else "4v4" if game.paired else ("%dv%d" % [game.team_size, game.team_size] if game.humans > 1 else "SOLO vs AI")) if game.dual_stick or game.three_way or game.paired else "PLAYERS     %d" % game.humans
+	var options: Array = ["KICK OFF", matchup, "CONTROLS    %s" % ("DUAL" if game.three_way or game.paired else ("SINGLE" if game.team_size > 1 else ("DUAL" if game.dual_stick else "CLASSIC"))), "MATCH       %d MIN" % (game.match_seconds / 60), "SOUND       %s" % ("ON" if game.sound_enabled else "OFF"), "CHAOS       %s" % ["OFF", "SOME", "LOTS"][game.chaos_level]]
 	for i in options.size():
 		var rect := Rect2(61, 412 + i * 57, 475, 50)
 		hit_rects.append(rect)
@@ -274,6 +274,10 @@ func draw_menu(visible_area: Rect2) -> void:
 		if active and i > 0: text("‹   ›", rect.position + Vector2(388, 33), 25, GOLD, true)
 	if game.three_way:
 		text("Three teams, three goals. Two units per controller.", Vector2(65, 775), 18, Color("a8c1c7"))
+		text("Left stick + LB     /     Right stick + RB", Vector2(65, 811), 18, CREAM)
+		text("Keyboard: WASD + Q    /    Arrows + CTRL", Vector2(65, 838), 16, CREAM)
+	elif game.paired:
+		text("Two teams of two. Two units per controller.", Vector2(65, 775), 18, Color("a8c1c7"))
 		text("Left stick + LB     /     Right stick + RB", Vector2(65, 811), 18, CREAM)
 		text("Keyboard: WASD + Q    /    Arrows + CTRL", Vector2(65, 838), 16, CREAM)
 	elif game.team_size > 1:
