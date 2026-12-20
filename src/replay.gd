@@ -34,6 +34,9 @@ var skipped := false
 var reactions: Array = []
 var scorer_index := -1
 var own_goal := false
+## Now and then the scorer pulls their shirt over their head in the close-up.
+const SHIRT_CHANCE := .4
+var shirt := false
 
 ## The point being played since kick-off: how long it has run, how often the
 ## ball changed teams and how many shots and saves it had.
@@ -135,7 +138,8 @@ func describe(sim) -> void:
 func plan_reactions() -> void:
 	# Not every replay gets every cutaway, so they keep surprising.
 	reactions.clear()
-	if scorer_index >= 0: reactions.append({"kind": "scorer", "time": 1.9})
+	shirt = scorer_index >= 0 and randf() < SHIRT_CHANCE
+	if scorer_index >= 0: reactions.append({"kind": "scorer", "time": 3.2 if shirt else 1.9})
 	if own_goal: reactions.append({"kind": "coach_sad", "time": 1.6})
 	# The stands only hold orange and blue ends, so lime goals skip the fans.
 	var extra: Array = ["coach", "fans"] if team < 2 else ["coach"]
@@ -152,6 +156,10 @@ func shot() -> String:
 		"react": return reactions[reaction_index()].kind
 		"out": return "react_end" if not reactions.is_empty() else "goalcam"
 	return "wide"
+
+## Seconds into the scorer pulling their shirt up, or -1.
+func shirt_time() -> float:
+	return stage_time if active and shirt and stage == "react" and shot() == "scorer" else -1.0
 
 func reaction_index() -> int:
 	var t := stage_time

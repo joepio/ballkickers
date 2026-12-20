@@ -454,6 +454,7 @@ func update_visuals(dt: float) -> void:
 				body.position.y = 0.0
 				mood = "sad"
 		express(body, mood, sim.elapsed + i * 1.37, p.kick > 0)
+		pull_shirt(body, replay.shirt_time() if i == replay.scorer_index else -1.0)
 		var stars: Node3D = body.get_node("Stars")
 		stars.visible = p.stun > .12
 		stars.rotation.y = run_time * 7
@@ -607,6 +608,50 @@ func celebrate(body: Node3D, i: int, t: float) -> void:
 			body.rotation.x = -cycle * TAU
 			body.get_node("ArmL").rotation.z = -2.8
 			body.get_node("ArmR").rotation.z = 2.8
+
+## The scorer grabs the hem, pulls the shirt over their head and stumbles
+## about blind with their arms out. t < 0: dressed as usual.
+func pull_shirt(body: Node3D, t: float) -> void:
+	var pulling := t >= 0
+	var shirt: Node3D = body.get_node("PulledShirt")
+	if shirt.visible != pulling or pulling:
+		shirt.visible = pulling
+		body.get_node("Bare").visible = pulling
+		body.get_node("Torso").visible = not pulling
+		body.get_node("Badge").visible = not pulling
+		body.position.x = 0.0
+		body.position.z = 0.0
+	var up := smoothstep(.45, .95, t)
+	var covered := pulling and up > .55
+	for part in ["EyeL", "EyeR", "BrowL", "BrowR", "Mouth", "Hair"]: body.get_node(part).visible = not covered
+	if not pulling: return
+	shirt.get_node("Number").visible = covered
+	for part in body.get_node("Bare").get_children():
+		if part.has_meta("skin"): part.material_override = body.get_node("Head").material_override
+	# The hem goes from the hips to the chest, the collar from the neck over the crown.
+	shirt.position.y = lerpf(1.0, 1.74, up)
+	shirt.scale = Vector3(lerpf(.86, 1, up), 1.0 + sin(PI * up) * .25, lerpf(.86, 1, up))
+	shirt.rotation = Vector3(sin(t * 9) * .06 * up, 0, sin(t * 7) * .08 * up)
+	var arm_l: Node3D = body.get_node("ArmL")
+	var arm_r: Node3D = body.get_node("ArmR")
+	if t < .95:
+		# Both hands to the hem, then up with it.
+		body.position.y = -.06 * (1.0 - up)
+		body.rotation.x = .3 * (1.0 - up)
+		arm_l.rotation = Vector3(lerpf(-.9, -2.7, up), 0, lerpf(.55, -.35, up))
+		arm_r.rotation = Vector3(lerpf(-.9, -2.7, up), 0, lerpf(-.55, .35, up))
+		return
+	var blind := t - .95
+	var ease := minf(1, blind * 4)
+	body.position.x = sin(blind * 3.1) * .55 * ease
+	body.position.z = sin(blind * 4.3) * .25 * ease
+	body.position.y = absf(sin(blind * 11)) * .16
+	body.rotation.y += sin(blind * 2.6) * .7 * ease
+	body.rotation.z = sin(blind * 5.2) * .16 * ease
+	arm_l.rotation = Vector3(0, 0, -1.6 + sin(blind * 12) * .35)
+	arm_r.rotation = Vector3(0, 0, 1.6 + sin(blind * 12 + 1.0) * .35)
+	body.get_node("LegL").rotation.x = sin(blind * 11) * .7
+	body.get_node("LegR").rotation.x = -sin(blind * 11) * .7
 
 func express(body: Node3D, mood: String, t: float, kicking: bool) -> void:
 	var blink := fmod(t, 3.7) < .12 and mood != "hurt"

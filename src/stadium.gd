@@ -677,7 +677,10 @@ func make_player(index: int, keeper: bool = false) -> Node3D:
 	var body := Node3D.new()
 	body.name = "Body"
 	root.add_child(body)
-	capsule(body, Vector3(0, .92, 0), .43, 1.03, color).set_meta("kit", "shirt")
+	var torso := capsule(body, Vector3(0, .92, 0), .43, 1.03, color)
+	torso.name = "Torso"
+	torso.set_meta("kit", "shirt")
+	if not keeper: add_pulled_shirt(body, color, index / 2 + 1)
 	capsule(body, Vector3(0, .49, 0), .37, .55, INK)
 	var head := sphere(body, Vector3(0, 1.72, 0), .46, CREAM)
 	head.name = "Head"
@@ -718,11 +721,54 @@ func make_player(index: int, keeper: bool = false) -> Node3D:
 		var star := sphere(stars, Vector3(cos(n * TAU / 3), 0, sin(n * TAU / 3)) * .42, .09, Color("ffd84d"))
 		star.material_override = material(Color("ffd84d"), 1.5)
 	var badge := label3(body, "GK" if keeper else str(index / 2 + 1), Vector3(0, 1.04, -.435), 32, CREAM)
+	badge.name = "Badge"
 	badge.rotation.y = PI
 	var marker := ring(root, Vector3(0, .11, 0), .83, .085, color)
 	marker.set_meta("kit", "shirt")
 	marker.name = "Marker"
 	return root
+
+## For the scorer who pulls their shirt over their head: the bare chest and
+## the shirt on its way up, both hidden until then (see main.gd pull_shirt).
+func add_pulled_shirt(body: Node3D, color: Color, number_on_back: int) -> void:
+	var bare := Node3D.new()
+	bare.name = "Bare"
+	bare.visible = false
+	body.add_child(bare)
+	capsule(bare, Vector3(0, .92, 0), .42, 1.02, CREAM).set_meta("skin", true)
+	for side in [-1, 1]: sphere(bare, Vector3(side * .16, 1.12, .385), .035, INK)
+	sphere(bare, Vector3(0, .78, .41), .03, INK)
+	var shirt := Node3D.new()
+	shirt.name = "PulledShirt"
+	shirt.visible = false
+	body.add_child(shirt)
+	# Stretched round the head, loose and wide at the hem, the collar on top.
+	var hood := sphere(shirt, Vector3(0, .02, 0), .53, color)
+	hood.scale = Vector3(1.04, 1.06, 1.02)
+	hood.set_meta("kit", "shirt")
+	var skirt := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = .53
+	mesh.bottom_radius = .64
+	mesh.height = .5
+	mesh.radial_segments = 16
+	mesh.cap_top = false
+	mesh.cap_bottom = false
+	skirt.mesh = mesh
+	skirt.position.y = -.23
+	skirt.scale = Vector3(1.12, 1, .94)
+	skirt.material_override = material(color)
+	skirt.set_meta("kit", "shirt")
+	shirt.add_child(skirt)
+	var hem := ring(shirt, Vector3(0, -.48, 0), .63, .035, color.darkened(.25))
+	hem.scale = Vector3(1.12, 1, .94)
+	hem.set_meta("kit", "boot")
+	var collar := ring(shirt, Vector3(0, .55, 0), .19, .045, CREAM)
+	collar.rotation.x = .12
+	# Inside up: the number from the back now hangs upside down over the face.
+	var number := label3(shirt, str(number_on_back), Vector3(0, -.06, .585), 64, CREAM)
+	number.name = "Number"
+	number.rotation.z = PI
 
 const HAIR = [Color("2b1d14"), Color("e8c35a"), Color("c9503a"), Color("5a3a1e"), Color("1b1b2a"), Color("f0eadc"), Color("7a4a2a")]
 
